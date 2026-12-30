@@ -1,0 +1,274 @@
+---
+title: "Project Paper"
+author: "Akriti Acharya"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+library(tidyverse)
+```
+
+
+# Introduction
+This project explores which client characteristics and call‑related features are associated with subscribing to a term deposit, which is a type of savings product where money is deposited for a fixed period in exchange for a guaranteed interest rate. The dataset provides information about individuals contacted during a marketing campaign, allowing me to examine how demographic factors, financial indicators, and previous interactions relate to the likelihood of a client saying “yes.”
+
+The data comes from direct marketing campaigns conducted by a Portuguese bank. Each row represents one client contacted by phone and asked whether they would subscribe to a term deposit. The dataset contains 45,211 observations and 17 variables. The original data were obtained from the UCI Machine Learning Repository: https://archive.ics.uci.edu/dataset/222/bank+marketing 
+
+The dataset includes demographic variables (age, job, marital status, education), financial indicators (balance, housing loan, personal loan), and campaign‑related variables (contact type, call duration, number of contacts, days since last contact, and previous campaign outcome). The target variable, y, indicates whether the client subscribed (“yes”) or not (“no”).
+
+
+# Exploratory Data Analysis
+
+```{r load-data, include=FALSE}
+bank <- read_delim("data/bank-full.csv", delim = ";")
+```
+
+
+```{r structure, include=FALSE}
+glimpse(bank)
+```
+
+
+```{r wrangling, include=FALSE}
+bank <- bank |>
+  mutate(
+    job = as.factor(job),
+    marital = as.factor(marital),
+    education = as.factor(education),
+    default = as.factor(default),
+    housing = as.factor(housing),
+    loan = as.factor(loan),
+    contact = as.factor(contact),
+    month = as.factor(month),
+    poutcome = as.factor(poutcome),
+    y = as.factor(y)
+  )
+```  
+
+Before creating visualizations, I computed summary statistics for key numeric variables. These values help describe the center and spread of each distribution.
+
+```{r age-summary}
+bank |> summarise(
+  mean_age = mean(age),
+  median_age = median(age),
+  sd_age = sd(age),
+  IQR_age = IQR(age)
+)
+```
+
+The mean age is 40.9 and the median is 39, which are fairly close. This suggests the age distribution is not extremely skewed. The standard deviation and IQR show that ages vary widely across clients, indicating a diverse customer base.
+
+```{r balance-summary}
+bank |> summarise(
+  mean_balance = mean(balance),
+  median_balance = median(balance),
+  sd_balance = sd(balance),
+  IQR_balance = IQR(balance)
+)
+```
+The mean balance is much larger than the median, which indicates a right‑skewed distribution caused by very large outliers. The high standard deviation and IQR confirm that account balances vary greatly across clients.
+
+
+```{r duration-summary}
+bank |> summarise(
+  mean_duration = mean(duration),
+  median_duration = median(duration),
+  sd_duration = sd(duration),
+  IQR_duration = IQR(duration)
+)
+```
+
+Call duration is strongly right‑skewed, with a mean much higher than the median. This means most calls are short, but a smaller number of very long calls pull the mean upward. The large spread (high sd and IQR) reflects substantial variation in call lengths.
+
+These summary statistics show important differences in center and spread across variables. For example, account balance has a much larger mean than median, indicating strong right‑skew due to high outliers, while age has a mean and median that are fairly close, suggesting a more symmetric distribution. These patterns help guide the visual exploration that follows.
+
+
+```{r age-hist}
+ggplot(bank, aes(x = age)) +
+  geom_histogram(binwidth = 5, fill = "steelblue") +
+  labs(
+    title = "Distribution of Client Age",
+    x = "Age (years)",
+    y = "Count"
+  )
+```
+
+Most clients fall between their late 20s and early 50s, with fewer very young or very old individuals. The distribution is slightly right‑skewed, meaning there are more older clients pulling the tail to the right. This matches the summary statistics, where the mean age (40.9) is slightly higher than the median (39). A few high‑age outliers are visible, but they do not dominate the distribution.
+
+
+I then examined the distribution of job categories to understand which types of clients were contacted most often.
+
+```{r job-bar}
+bank |> 
+  count(job) |>
+  arrange(desc(n)) |>
+  ggplot(aes(x = n, y = reorder(job, n))) +
+  geom_col(fill = "purple") +
+  labs(
+    title = "Counts of Clients by Job Type",
+    x = "Count",
+    y = "Job Category"
+  )
+```
+
+The most common job categories in the dataset are blue‑collar, management, and technician, each with several thousand clients. Less common categories include housemaid, unemployed, and unknown. This uneven distribution shows that the marketing campaign reached some occupational groups far more than others, which may influence later modeling results.
+
+```{r duration-summary-2}
+bank |> summarise(
+  mean_duration = mean(duration),
+  median_duration = median(duration),
+  sd_duration = sd(duration),
+  IQR_duration = IQR(duration)
+)
+```
+
+
+```{r duration-hist}
+ggplot(bank, aes(x = duration)) +
+  geom_histogram(binwidth = 50, fill = "orange") +
+  labs(
+    title = "Distribution of Call Duration",
+    x = "Duration (seconds)",
+    y = "Count"
+  )
+```
+
+Most calls were extremely short, with a very large spike near zero seconds and a steep drop‑off as duration increases. The distribution has a long right tail, meaning a small number of calls lasted several minutes or longer. These long calls act as high outliers and pull the mean upward, which matches the summary statistics where the mean duration is much larger than the median. The spread is also wide, as shown by the large standard deviation and IQR. This strong right‑skew is typical in marketing call data because most clients end the call quickly, while only a few stay on the line for extended conversations.
+
+I then examined the distribution of the target variable, y, which indicates whether each client subscribed to a term deposit.
+
+```{r y-bar}
+ggplot(bank, aes(x = y)) +
+  geom_bar(fill = "darkred") +
+  labs(
+    title = "Subscription Outcome Distribution",
+    x = "Subscription Outcome (yes/no)",
+    y = "Count"
+  )
+```
+
+The bar plot shows that the vast majority of clients did not subscribe to a term deposit, with “no” responses far outnumbering “yes” responses. This imbalance is typical in marketing datasets and is important to note because it affects how patterns in the data should be interpreted and how well predictive models may perform.
+
+```{r duration-by-y}
+ggplot(bank, aes(x = y, y = duration)) +
+  geom_boxplot(fill = "skyblue") +
+  labs(
+    title = "Call Duration by Subscription Outcome",
+    x = "Subscription Outcome (yes/no)",
+    y = "Duration (seconds)"
+  )
+``` 
+
+The distributions of call duration for “yes” and “no” responses both show a strong right‑skew, with many short calls and a long tail of very long calls. The median duration is higher for clients who subscribed, but the two groups overlap substantially, meaning long calls are not exclusive to successful outcomes. The spread is also larger for the “yes” group, as shown by its wider IQR and the presence of more extreme high outliers. These outliers indicate that some successful calls lasted several minutes longer than typical calls. Overall, while longer calls are associated with a higher chance of subscription, the overlap between the groups shows that call duration alone does not perfectly separate “yes” from “no” clients.
+
+ 
+```{r balance-by-y}
+bank |> 
+  filter(balance <= 50000) |> 
+  ggplot(aes(x = y, y = balance)) +
+  geom_boxplot(fill = "lightgreen") +
+  labs(
+    title = "Account Balance by Subscription Outcome",
+    subtitle = "Balances above 50,000 were filtered out to reduce extreme outliers",
+    x = "Subscription Outcome (yes/no)",
+    y = "Balance"
+  )
+```
+
+After filtering out extremely high balances above 50,000, the distributions for both groups still show strong right‑skew with several moderate outliers.The median balance is slightly higher for clients who subscribed, but the two groups overlap heavily, so the difference in center is not large. The spread, measured by the IQR and the range of non‑filtered values, is wide for both groups, indicating substantial variability in account balances regardless of subscription outcome. Overall, while subscribers show a somewhat higher typical balance, the heavy overlap and large spread suggest that account balance is only weakly related to whether a client subscribes.
+
+
+# Modeling
+
+Since the goal of this project is to understand which factors are associated with a client subscribing to a term deposit, I fit a logistic regression model using the target variable y (yes/no). Logistic regression is appropriate because the outcome is binary, and the model estimates how different predictors affect the log-odds of subscription.
+
+## Selecting Predictor Variables
+Based on the exploratory data analysis, several variables showed potential relationships with subscription outcome:
+
+duration: showed the clearest difference in center and spread between “yes” and “no”
+balance: showed slight differences but heavy overlap
+age: varied widely but did not strongly separate groups
+job: uneven distribution across categories
+
+## Model 1: duration only
+```{r model1}
+model1 <- glm(y ~ duration, data = bank, family = "binomial")
+broom::tidy(model1)
+```
+
+## Model 2: duration + balance
+```{r model2}
+model2 <- glm(y ~ duration + balance, data = bank, family = "binomial")
+broom::tidy(model2)
+```
+
+## Model 3: duration + balance + age
+```{r model3}
+model3 <- glm(y ~ duration + balance + age, data = bank, family = "binomial")
+broom::tidy(model3)
+```
+
+## Model 4: duration + balance + age + job
+```{r model4}
+model4 <- glm(y ~ duration + balance + age + job, data = bank, family = "binomial")
+broom::tidy(model4)
+```
+
+## Model Comparison (AIC)
+```{r aic-compare}
+AIC(model1, model2, model3, model4)
+```
+
+The AIC values decreased with each additional predictor, and Model 4 had the lowest AIC. Since lower AIC values indicate a better balance between model fit and complexity, Model 4 was the best choice to be the final model.
+
+## Final Model
+```{r final-model}
+final_model <- model4
+broom::tidy(final_model)
+```
+
+## Key interpretations
+- duration: The coefficient for duration is positive, meaning longer calls increase the log-odds of subscription. This aligns with the EDA, where “yes” calls had higher medians and wider spread.
+- balance: The coefficient is small, suggesting only a weak association with subscription after adjusting for other variables.
+- age: The effect is modest, indicating that age alone is not a strong predictor.
+- job categories: Some job types differ slightly from the baseline category, but most effects are small.
+
+
+## Train/Test Split
+```{r split}
+set.seed(123)
+train_index <- sample(1:nrow(bank), 0.8 * nrow(bank))
+train_data <- bank[train_index, ]
+test_data  <- bank[-train_index, ]
+```
+
+## Fit Model on Training Data
+```{r train-model}
+train_model <- glm(y ~ duration + balance + age + job, 
+                   data = train_data, 
+                   family = "binomial")
+```
+
+## Confusion Matrix
+```{r confusion}
+library(yardstick)
+
+test_data$pred_prob <- predict(train_model, newdata = test_data, type = "response")
+test_data$pred_class <- ifelse(test_data$pred_prob > 0.5, "yes", "no") |> factor()
+
+yardstick::conf_mat(test_data, truth = y, estimate = pred_class)
+```
+The confusion matrix shows that the model correctly predicted most “no” outcomes but struggled to identify “yes” cases, which is expected given the imbalance in the data set.
+
+## ROC Curve and AUC
+```{r roc}
+library(pROC)
+
+roc_obj <- roc(test_data$y, test_data$pred_prob)
+auc(roc_obj)
+plot(roc_obj, col = "blue", main = "ROC Curve for Logistic Regression Model")
+```
+
+
+# Conclusion
+The exploratory analysis shows that the dataset is dominated by “no” subscription outcomes, creating a strong class imbalance. Age, job type, and account balance all vary across clients, but these variables show substantial overlap between subscribers and non‑subscribers, meaning they do not clearly separate the two groups. Call duration shows a more noticeable difference in center and spread between “yes” and “no” responses, although the distributions still overlap and include many outliers. These findings suggest that some client characteristics may relate to subscription decisions, but the variables examined here provide only limited separation. A more complete analysis would require exploring additional predictors in the dataset, such as education level, contact month, and previous campaign outcomes, to better understand what drives subscription behavior.
